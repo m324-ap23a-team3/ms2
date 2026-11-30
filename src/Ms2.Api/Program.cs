@@ -15,7 +15,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 builder.Services.AddMs2Datenbank(builder.Configuration);
 builder.Services.AddScoped<TicketService>();
-// Platzhalter, bis der HTTP-Client für MS1 registriert ist (ms2#3). TryAdd, damit dessen Registrierung gewinnt.
+// Platzhalter, bis der HTTP-Client für MS1 registriert ist (ms2#3). Dessen Registrierung ersetzt diese Zeile.
 builder.Services.TryAddScoped<IMitarbeiterClient, NichtAngebundenerMitarbeiterClient>();
 
 // Fehler immer als ProblemDetails (RFC 9457) mit verständlicher Meldung
