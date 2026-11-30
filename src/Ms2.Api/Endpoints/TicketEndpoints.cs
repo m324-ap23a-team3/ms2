@@ -22,6 +22,8 @@ public static class TicketEndpoints
             .WithDescription(
                 "Erfasst ein neues Ticket und weist es einem Mitarbeiter zu. Status, Titel und mitarbeiterId sind Pflicht, " +
                 "die Beschreibung ist optional. Der Mitarbeiter wird über MS1 geprüft. Die ID vergibt der Service automatisch. " +
+                "reviewDatum und doneDatum sind optional, als ISO 8601 in UTC (z. B. 2026-11-23T10:15:00Z): reviewDatum nur bei Status " +
+                "Review oder Done, doneDatum nur bei Status Done. " +
                 "Bei ungültigen Eingaben kommt 400 mit einer Meldung pro Feld in `errors`, ist MS1 oder die Datenbank nicht erreichbar, 503.")
             .Accepts<TicketErfassenRequest>("application/json")
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);

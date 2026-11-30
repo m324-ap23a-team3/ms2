@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ms2.Api.Clients;
 using Ms2.Api.Contracts;
 using Ms2.Api.Data;
@@ -13,6 +14,19 @@ namespace Ms2.Api.Services;
 public class TicketService(ITicketRepository repository, IMitarbeiterClient mitarbeiterClient, ILogger<TicketService> logger)
 {
     /// <summary>
+    /// Akzeptierte Formate für Review- und Done-Datum: ISO 8601 mit Zeitzone (<c>K</c> = «Z» oder Offset wie «+01:00»),
+    /// mit oder ohne Sekunden und Sekundenbruchteile.
+    /// </summary>
+    public static readonly string[] DatumsFormate =
+    [
+        "yyyy-MM-dd'T'HH:mm:ssK",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK",
+        "yyyy-MM-dd'T'HH:mmK",
+    ];
+
+    private const string DatumsBeispiel = "2026-11-23T10:15:00Z";
+
+    /// <summary>
     /// US3: Prüft die Eingaben, fragt MS1 nach dem Mitarbeiter und speichert das Ticket. Die ID vergibt die Datenbank.
     /// </summary>
     public async Task<ServiceErgebnis<TicketResponse>> ErfassenAsync(
@@ -23,7 +37,7 @@ public class TicketService(ITicketRepository repository, IMitarbeiterClient mita
         {
             return ServiceErgebnis<TicketResponse>.Ungueltig(new Dictionary<string, string[]>
             {
-                ["body"] = ["Der Request-Body fehlt. Erwartet wird ein JSON-Objekt mit status, titel, beschreibung und mitarbeiterId."],
+                ["body"] = ["Der Request-Body fehlt. Erwartet wird ein JSON-Objekt mit status, titel, beschreibung, mitarbeiterId und optional reviewDatum und doneDatum."],
             });
         }
 
@@ -32,6 +46,8 @@ public class TicketService(ITicketRepository repository, IMitarbeiterClient mita
         var status = PruefeStatus(request.Status, fehler);
         var titel = PruefeTitel(request.Titel, fehler);
         PruefeMitarbeiterId(request.MitarbeiterId, fehler);
+        var reviewDatum = PruefeDatum(request.ReviewDatum, "reviewDatum", status, [TicketStatus.Review, TicketStatus.Done], fehler);
+        var doneDatum = PruefeDatum(request.DoneDatum, "doneDatum", status, [TicketStatus.Done], fehler);
 
         if (fehler.Count > 0)
         {
@@ -61,6 +77,8 @@ public class TicketService(ITicketRepository repository, IMitarbeiterClient mita
             Status = status!.Value,
             Titel = titel!,
             Beschreibung = string.IsNullOrWhiteSpace(request.Beschreibung) ? null : request.Beschreibung.Trim(),
+            ReviewDatum = reviewDatum,
+            DoneDatum = doneDatum,
             MitarbeiterId = mitarbeiterId,
         };
 
@@ -119,6 +137,45 @@ public class TicketService(ITicketRepository repository, IMitarbeiterClient mita
         }
 
         return titel;
+    }
+
+    /// <summary>
+    /// Prüft ein optionales Datum (AK4, 5, 7): Es muss ein Zeitpunkt mit Zeitzone sein und darf nur gesetzt werden,
+    /// wenn der Status den passenden Wechsel schon hinter sich hat. Gibt den Zeitpunkt in UTC zurück.
+    /// </summary>
+    private static DateTime? PruefeDatum(
+        string? wert,
+        string feld,
+        TicketStatus? status,
+        TicketStatus[] erlaubteStatus,
+        Dictionary<string, string[]> fehler)
+    {
+        if (string.IsNullOrWhiteSpace(wert))
+        {
+            return null;
+        }
+
+        // RoundtripKind: «Z» ergibt Kind Utc, ein Offset ergibt Local, ohne Zeitzone bleibt es Unspecified
+        if (!DateTime.TryParseExact(wert.Trim(), DatumsFormate, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var datum))
+        {
+            fehler[feld] = [$"{feld} «{wert}» ist kein gültiger Zeitpunkt. Erwartet wird ISO 8601 in UTC, z. B. «{DatumsBeispiel}»."];
+            return null;
+        }
+
+        if (datum.Kind == DateTimeKind.Unspecified)
+        {
+            fehler[feld] = [$"{feld} «{wert}» hat keine Zeitzone. Erwartet wird ein Zeitpunkt in UTC, z. B. «{DatumsBeispiel}»."];
+            return null;
+        }
+
+        // Ohne gültigen Status lässt sich die Regel nicht prüfen; der Fehler steht dann schon beim Feld status
+        if (status is not null && !erlaubteStatus.Contains(status.Value))
+        {
+            fehler[feld] = [$"{feld} darf nur gesetzt werden, wenn der Status {string.Join(" oder ", erlaubteStatus)} ist. Der Status ist {status}."];
+            return null;
+        }
+
+        return datum.ToUniversalTime();
     }
 
     private static void PruefeMitarbeiterId(int? wert, Dictionary<string, string[]> fehler)

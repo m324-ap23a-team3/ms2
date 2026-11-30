@@ -22,13 +22,13 @@ Health-Check: `GET /health`
 
 | Endpunkt | Beschreibung |
 |---|---|
-| `POST /api/tickets` | US3: Ticket erfassen. `status` (`Open`, `InProgress`, `Review`, `Done`), `titel` und `mitarbeiterId` sind Pflicht, `beschreibung` ist optional. `201` mit dem Ticket, `400` mit einer Meldung pro Feld, `503` wenn MS1 oder die Datenbank nicht erreichbar ist |
+| `POST /api/tickets` | US3: Ticket erfassen. `status` (`Open`, `InProgress`, `Review`, `Done`), `titel` und `mitarbeiterId` sind Pflicht, `beschreibung` ist optional. `reviewDatum` und `doneDatum` sind optional, als ISO 8601 in UTC (z. B. `2026-11-23T10:15:00Z`): `reviewDatum` nur bei Status `Review` oder `Done`, `doneDatum` nur bei `Done`. `201` mit dem Ticket, `400` mit einer Meldung pro Feld, `503` wenn MS1 oder die Datenbank nicht erreichbar ist |
 
 ```bash
 curl -X POST localhost:5217/api/tickets -H 'Content-Type: application/json'   -d '{"status":"Open","titel":"Drucker defekt","beschreibung":"2. Stock","mitarbeiterId":1}'
 ```
 
-Der Mitarbeiter wird über MS1 geprüft. Bis der HTTP-Client aus ms2#3 da ist, antwortet der Endpunkt ausserhalb der Tests mit `503`. Review- und Done-Datum folgen mit ms2#5.
+Der Mitarbeiter wird über MS1 geprüft. Bis der HTTP-Client aus ms2#3 da ist, antwortet der Endpunkt ausserhalb der Tests mit `503`.
 
 ## Architektur
 
