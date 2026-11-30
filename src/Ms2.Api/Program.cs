@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ms2.Api.Clients;
 using Ms2.Api.Data;
 using Ms2.Api.Endpoints;
@@ -15,8 +14,8 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 builder.Services.AddMs2Datenbank(builder.Configuration);
 builder.Services.AddScoped<TicketService>();
-// Platzhalter, bis der HTTP-Client für MS1 registriert ist (ms2#3). TryAdd, damit dessen Registrierung gewinnt.
-builder.Services.TryAddScoped<IMitarbeiterClient, NichtAngebundenerMitarbeiterClient>();
+// HTTP-Client für MS1 (GET /api/mitarbeiter), Basis-URL aus Ms1:BasisUrl
+builder.Services.AddMs1Client();
 
 // Fehler immer als ProblemDetails (RFC 9457) mit verständlicher Meldung
 builder.Services.AddProblemDetails();
