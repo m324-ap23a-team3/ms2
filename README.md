@@ -44,6 +44,35 @@ Der Mitarbeiter eines Tickets wird über den US2-Endpunkt von MS1 geprüft (`GET
 
 Lokal zusammen starten: in ms1 `docker compose up -d` und `dotnet run --project src/Ms1.Api`, dann in ms2 wie oben.
 
+## Integrationstests MS2 → MS1
+
+Prüfen US3 gegen das echte MS1 statt gegen den Fake (ms2#14). Eigenes Projekt `tests/Ms2.Api.IntegrationTests`, getrennt von den Unit Tests und nicht in `Ms2.slnx`: `dotnet test` im Root braucht weiterhin weder DB noch MS1.
+
+Voraussetzungen: .NET 10 SDK, Docker, Bash (unter Windows Git Bash), ms1 geklont neben ms2 (`../ms1`, sonst `MS1_PFAD` setzen).
+
+```bash
+./integrationstest.sh
+```
+
+Das Skript startet mit `docker-compose.integration.yml` MS1 (aus `../ms1` gebaut, weil das Image in `ghcr.io` privat ist) mit eigener MariaDB sowie eine MariaDB für MS2, führt die Tests aus und räumt danach wieder ab. Der erste Lauf dauert wegen Image-Download und Build rund 1–2 Minuten, die Tests selbst wenige Sekunden.
+
+| Test | Erwartung |
+|---|---|
+| Ticket mit gültigem Mitarbeiter | Mitarbeiter über `POST /api/mitarbeiter` in MS1 anlegen, Ticket dafür erfassen: `201`, Ticket in der DB von MS2 gespeichert |
+| Ticket mit unbekanntem Mitarbeiter | ID, die MS1 nicht kennt: `400` mit Meldung bei `mitarbeiterId`, nichts gespeichert |
+| MS1 nicht erreichbar | MS2 zeigt auf einen Port ohne Dienst: `503` mit Meldung «… weil MS1 nicht erreichbar ist …», nichts gespeichert |
+
+MS2 läuft in den Tests im Speicher (`WebApplicationFactory`) mit dem echten `Ms1MitarbeiterClient` und der echten DB, ohne Fakes.
+
+| Variable | Standard | Zweck |
+|---|---|---|
+| `MS1_PFAD` | `../ms1` | Pfad zum ms1-Repo für den Build von MS1 |
+| `MS1_URL` | `http://localhost:18081` | Adresse von MS1 für die Tests (z. B. in der Pipeline, ms2#9) |
+| `MS2_DB` | `Server=localhost;Port=13307;…` | Connection-String der Test-DB von MS2 |
+| `INTEGRATION_BEHALTEN` | `0` | `1` lässt die Container nach dem Lauf stehen |
+
+Weitere Argumente gehen an `dotnet test`, z. B. `./integrationstest.sh --filter Name~Unbekannt`. Läuft die Umgebung nicht, schlagen die Tests nach 90 Sekunden mit einem Hinweis fehl, statt übersprungen zu werden.
+
 ## Architektur
 
 Endpoints → `TicketService` → `ITicketRepository` (EF Core/MariaDB) und `IMitarbeiterClient` (MS1). Die Tests ersetzen beide durch Fakes und laufen ohne Datenbank und ohne MS1.
