@@ -28,7 +28,21 @@ Health-Check: `GET /health`
 curl -X POST localhost:5217/api/tickets -H 'Content-Type: application/json'   -d '{"status":"Open","titel":"Drucker defekt","beschreibung":"2. Stock","mitarbeiterId":1}'
 ```
 
-Der Mitarbeiter wird über MS1 geprüft. Bis der HTTP-Client aus ms2#3 da ist, antwortet der Endpunkt ausserhalb der Tests mit `503`. Review- und Done-Datum folgen mit ms2#5.
+Review- und Done-Datum folgen mit ms2#5.
+
+## Anbindung an MS1
+
+Der Mitarbeiter eines Tickets wird über den US2-Endpunkt von MS1 geprüft (`GET /api/mitarbeiter`), nie über dessen Datenbank. Implementiert in `src/Ms2.Api/Clients/Ms1MitarbeiterClient.cs` (typisierter `HttpClient` hinter `IMitarbeiterClient`).
+
+| | |
+|---|---|
+| Basis-URL | Konfiguration `Ms1:BasisUrl`, lokal `http://localhost:5181` in `appsettings.Development.json` (Port von `dotnet run` in ms1), sonst Umgebungsvariable `Ms1__BasisUrl`, z. B. `http://ms1:8080` im Container-Netz |
+| Timeout | 5 Sekunden |
+| MS1 kennt die ID nicht | `400` mit Meldung bei `mitarbeiterId` |
+| MS1 nicht erreichbar, Timeout, Fehlerstatus oder unlesbare Antwort | `503` mit Meldung, das Ticket wird nicht gespeichert |
+| `Ms1:BasisUrl` fehlt | App startet trotzdem, `POST /api/tickets` antwortet mit `503` und nennt die fehlende Einstellung |
+
+Lokal zusammen starten: in ms1 `docker compose up -d` und `dotnet run --project src/Ms1.Api`, dann in ms2 wie oben.
 
 ## Architektur
 
