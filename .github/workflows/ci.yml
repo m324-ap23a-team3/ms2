@@ -9,7 +9,7 @@ on:
 
 jobs:
   ci:
-    uses: m324-ap23a-team3/infra/.github/workflows/service.yml@feature/4-temp-01-vm
+    uses: m324-ap23a-team3/infra/.github/workflows/service.yml@main
     permissions:
       contents: write
       packages: write
