@@ -3,11 +3,26 @@ using Ms2.Api.Clients;
 using Ms2.Api.Data;
 using Ms2.Api.Endpoints;
 using Ms2.Api.Fehlerbehandlung;
+using Ms2.Api.OpenApi;
 using Ms2.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Info.Title = "MS2 Ticket API";
+        document.Info.Version = "v1";
+        document.Info.Description =
+            "Microservice 2 des Ticketsystems (M324, Team 3): Tickets erfassen (US3). Der Mitarbeiter wird über MS1 geprüft. " +
+            "Fehler kommen als ProblemDetails (RFC 9457).";
+        // Keine Server-URL: Die Beschreibung gilt für jede Umgebung (lokal, Staging, Produktion)
+        document.Servers = [];
+        return Task.CompletedTask;
+    });
+    options.AddOperationTransformer<TicketBeispiele>();
+});
 
 // Zahlen nur als JSON-Zahl annehmen ("mitarbeiterId": 7), nicht als Text ("mitarbeiterId": "7"), wie in MS1
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -31,10 +46,9 @@ await app.MigriereDatenbankFallsAktiviertAsync();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
+// OpenAPI-Beschreibung unter /openapi/v1.json, in allen Umgebungen (wie MS1), damit das Team
+// die Schnittstelle auch in Staging/Produktion nachschlagen kann
+app.MapOpenApi();
 
 // Health-Endpunkte für Smoke Tests, Probes und Monitoring: /health prüft auch die DB, /health/live nicht
 app.MapHealthEndpoints();

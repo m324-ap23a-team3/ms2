@@ -22,6 +22,8 @@ Health-Check: `GET /health` prüft auch die Datenbank (`200` mit `"datenbank": "
 
 ## API
 
+OpenAPI-Beschreibung mit Beispielen (auch für die Fehlerfälle): **[docs/openapi.json](docs/openapi.json)**. Die laufende App liefert sie unter `GET /openapi/v1.json`.
+
 | Endpunkt | Beschreibung |
 |---|---|
 | `POST /api/tickets` | US3: Ticket erfassen. `status` (`Open`, `InProgress`, `Review`, `Done`), `titel` und `mitarbeiterId` sind Pflicht, `beschreibung` ist optional. `reviewDatum` und `doneDatum` sind optional, als ISO 8601 in UTC (z. B. `2026-11-23T10:15:00Z`): `reviewDatum` nur bei Status `Review` oder `Done`, `doneDatum` nur bei `Done`. `201` mit dem Ticket, `400` mit einer Meldung pro Feld, `503` wenn MS1 oder die Datenbank nicht erreichbar ist |
@@ -29,6 +31,8 @@ Health-Check: `GET /health` prüft auch die Datenbank (`200` mit `"datenbank": "
 ```bash
 curl -X POST localhost:5217/api/tickets -H 'Content-Type: application/json'   -d '{"status":"Open","titel":"Drucker defekt","beschreibung":"2. Stock","mitarbeiterId":1}'
 ```
+
+Fehler kommen als ProblemDetails (RFC 9457). `docs/openapi.json` nach Änderungen an den Endpunkten neu erzeugen: App starten, dann `curl localhost:5217/openapi/v1.json > docs/openapi.json`. Die Beispiele stehen in `src/Ms2.Api/OpenApi/TicketBeispiele.cs`.
 
 ## Anbindung an MS1
 
