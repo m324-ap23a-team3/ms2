@@ -12,7 +12,7 @@ on:
 
 jobs:
   ci:
-    uses: m324-ap23a-team3/infra/.github/workflows/service.yml@feature/team-27-tags-nach-d2
+    uses: m324-ap23a-team3/infra/.github/workflows/service.yml@main
     permissions:
       contents: write
       packages: write
