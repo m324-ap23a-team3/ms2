@@ -1,0 +1,409 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "MS2 Ticket API",
+    "description": "Microservice 2 des Ticketsystems (M324, Team 3): Tickets erfassen (US3). Der Mitarbeiter wird über MS1 geprüft. Fehler kommen als ProblemDetails (RFC 9457).",
+    "version": "v1"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Betrieb"
+        ],
+        "summary": "Health-Check",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/tickets": {
+      "post": {
+        "tags": [
+          "Tickets"
+        ],
+        "summary": "US3: Ticket erfassen",
+        "description": "Erfasst ein neues Ticket und weist es einem Mitarbeiter zu. Status, Titel und mitarbeiterId sind Pflicht, die Beschreibung ist optional. Der Mitarbeiter wird über MS1 geprüft. Die ID vergibt der Service automatisch. reviewDatum und doneDatum sind optional, als ISO 8601 in UTC (z. B. 2026-11-23T10:15:00Z): reviewDatum nur bei Status Review oder Done, doneDatum nur bei Status Done. Bei ungültigen Eingaben kommt 400 mit einer Meldung pro Feld in `errors`, ist MS1 oder die Datenbank nicht erreichbar, 503.",
+        "operationId": "TicketErfassen",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TicketErfassenRequest"
+                  }
+                ]
+              },
+              "examples": {
+                "Open": {
+                  "summary": "Neues Ticket mit Status Open",
+                  "value": {
+                    "status": "Open",
+                    "titel": "Drucker defekt",
+                    "beschreibung": "Drucker im 2. Stock druckt nicht mehr.",
+                    "mitarbeiterId": 1
+                  }
+                },
+                "DoneMitDaten": {
+                  "summary": "Ticket mit Status Done, Review- und Done-Datum in UTC",
+                  "value": {
+                    "status": "Done",
+                    "titel": "VPN-Zugang einrichten",
+                    "mitarbeiterId": 2,
+                    "reviewDatum": "2026-11-23T10:15:00Z",
+                    "doneDatum": "2026-11-24T08:00:00Z"
+                  }
+                },
+                "Ungueltig": {
+                  "summary": "Ungültig: ergibt 400",
+                  "value": {
+                    "status": "Open",
+                    "titel": "",
+                    "doneDatum": "2026-11-24T08:00:00Z"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketResponse"
+                },
+                "examples": {
+                  "Erfasst": {
+                    "summary": "Ticket erfasst, ID vergeben",
+                    "value": {
+                      "id": 1,
+                      "status": "Open",
+                      "titel": "Drucker defekt",
+                      "beschreibung": "Drucker im 2. Stock druckt nicht mehr.",
+                      "reviewDatum": null,
+                      "doneDatum": null,
+                      "mitarbeiterId": 1
+                    }
+                  },
+                  "DoneMitDaten": {
+                    "summary": "Ticket mit Status Done, Daten in UTC",
+                    "value": {
+                      "id": 2,
+                      "status": "Done",
+                      "titel": "VPN-Zugang einrichten",
+                      "beschreibung": null,
+                      "reviewDatum": "2026-11-23T10:15:00Z",
+                      "doneDatum": "2026-11-24T08:00:00Z",
+                      "mitarbeiterId": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "examples": {
+                  "Validierung": {
+                    "summary": "Meldung pro ungültigem Feld",
+                    "value": {
+                      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                      "title": "Die Eingaben sind ungültig.",
+                      "status": 400,
+                      "detail": "Bitte die markierten Felder korrigieren.",
+                      "errors": {
+                        "titel": [
+                          "Titel ist ein Pflichtfeld."
+                        ],
+                        "mitarbeiterId": [
+                          "Ein Ticket braucht einen Mitarbeiter: mitarbeiterId ist ein Pflichtfeld."
+                        ],
+                        "doneDatum": [
+                          "doneDatum darf nur gesetzt werden, wenn der Status Done ist. Der Status ist Open."
+                        ]
+                      }
+                    }
+                  },
+                  "UnbekannterMitarbeiter": {
+                    "summary": "MS1 kennt die mitarbeiterId nicht",
+                    "value": {
+                      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                      "title": "Die Eingaben sind ungültig.",
+                      "status": 400,
+                      "detail": "Bitte die markierten Felder korrigieren.",
+                      "errors": {
+                        "mitarbeiterId": [
+                          "Es gibt keinen Mitarbeiter mit der ID 999."
+                        ]
+                      }
+                    }
+                  },
+                  "FalschesDatum": {
+                    "summary": "Datum ohne Zeitzone",
+                    "value": {
+                      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                      "title": "Die Eingaben sind ungültig.",
+                      "status": 400,
+                      "detail": "Bitte die markierten Felder korrigieren.",
+                      "errors": {
+                        "reviewDatum": [
+                          "reviewDatum «2026-11-23T10:15:00» hat keine Zeitzone. Erwartet wird ein Zeitpunkt in UTC, z. B. «2026-11-23T10:15:00Z»."
+                        ]
+                      }
+                    }
+                  },
+                  "FalscherTyp": {
+                    "summary": "Falscher Datentyp, z. B. \"mitarbeiterId\": \"sieben\"",
+                    "value": {
+                      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                      "title": "Die Eingaben sind ungültig.",
+                      "status": 400,
+                      "detail": "Der Request konnte nicht gelesen werden. Bitte die markierten Felder korrigieren.",
+                      "errors": {
+                        "mitarbeiterId": [
+                          "mitarbeiterId muss eine ganze Zahl sein."
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "Ms1NichtErreichbar": {
+                    "summary": "MS1 nicht erreichbar",
+                    "value": {
+                      "type": "https://tools.ietf.org/html/rfc9110#section-15.6.4",
+                      "title": "Dienst nicht verfügbar",
+                      "status": 503,
+                      "detail": "Der Mitarbeiter konnte nicht geprüft werden, weil MS1 nicht erreichbar ist. Das Ticket wurde nicht gespeichert. Bitte später erneut versuchen."
+                    }
+                  },
+                  "DatenbankNichtErreichbar": {
+                    "summary": "Datenbank nicht erreichbar",
+                    "value": {
+                      "type": "https://tools.ietf.org/html/rfc9110#section-15.6.4",
+                      "title": "Dienst nicht verfügbar",
+                      "status": 503,
+                      "detail": "Das Ticket konnte wegen eines Datenbankfehlers nicht gespeichert werden. Bitte später erneut versuchen."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TicketErfassenRequest": {
+        "required": [
+          "status",
+          "titel",
+          "beschreibung",
+          "mitarbeiterId"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "titel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "beschreibung": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mitarbeiterId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reviewDatum": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "doneDatum": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TicketResponse": {
+        "required": [
+          "id",
+          "status",
+          "titel",
+          "beschreibung",
+          "reviewDatum",
+          "doneDatum",
+          "mitarbeiterId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "titel": {
+            "type": "string"
+          },
+          "beschreibung": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reviewDatum": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "doneDatum": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "mitarbeiterId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Betrieb"
+    },
+    {
+      "name": "Tickets"
+    }
+  ]
+}
