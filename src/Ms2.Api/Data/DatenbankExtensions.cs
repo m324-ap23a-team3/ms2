@@ -32,6 +32,7 @@ public static class DatenbankExtensions
         });
 
         services.AddScoped<ITicketRepository, TicketRepository>();
+        services.AddScoped<IDatenbankStatus, DatenbankStatus>();
 
         return services;
     }
