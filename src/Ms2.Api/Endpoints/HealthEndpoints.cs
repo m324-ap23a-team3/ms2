@@ -31,7 +31,8 @@ public static class HealthEndpoints
         gruppe.MapGet("", BereitAsync)
             .WithName("Health")
             .WithSummary("Health-Check mit Datenbank")
-            .WithDescription("200, wenn der Service läuft und seine Datenbank erreicht. Sonst 503 mit `datenbank: nicht erreichbar`.");
+            .WithDescription("200, wenn der Service läuft und seine Datenbank erreicht. Sonst 503 mit `datenbank: nicht erreichbar`.")
+            .Produces<HealthResponse>(StatusCodes.Status503ServiceUnavailable);
 
         // Läuft der Prozess? Ohne Datenbank, damit ein Orchestrator den Service bei einem DB-Ausfall
         // nicht neu startet (ein Neustart behebt den Ausfall nicht).
