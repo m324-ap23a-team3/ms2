@@ -22,6 +22,9 @@ public class Ms2ApiFactory : WebApplicationFactory<Program>
     /// <summary>Der Fake für MS1, den die API in den Tests verwendet.</summary>
     public FakeMitarbeiterClient MitarbeiterClient { get; } = new();
 
+    /// <summary>Der Fake für die Datenbankprüfung des Health-Checks.</summary>
+    public FakeDatenbankStatus DatenbankStatus { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Datenbank:MigrationBeimStart", "false");
@@ -32,6 +35,8 @@ public class Ms2ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<ITicketRepository>(Repository);
             services.RemoveAll<IMitarbeiterClient>();
             services.AddSingleton<IMitarbeiterClient>(MitarbeiterClient);
+            services.RemoveAll<IDatenbankStatus>();
+            services.AddSingleton<IDatenbankStatus>(DatenbankStatus);
         });
     }
 }
