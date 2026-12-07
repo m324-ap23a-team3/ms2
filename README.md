@@ -3,8 +3,8 @@
 Teil von **M324 Projekt 4: Ticketsystem**. Team-Repo: [m324-ap23a-team3/team](https://github.com/m324-ap23a-team3/team)
 
 - Stack: C# / ASP.NET Core Web API (.NET 10), EF Core mit MariaDB (Pomelo), Tests mit xUnit
-- Pipeline: `.github/workflows/ci.yml` – Tests bei jedem Push und Pull Request, Image nach `ghcr.io/m324-ap23a-team3/ms2` bei Push auf `main`
-- Rechte: Team `devops` (alle Mitglieder, Maintain). `main` ist geschützt: Pull Request mit 1 Approval und grünem Check `test`
+- Pipeline: `.github/workflows/ci.yml` ruft das Template [`service.yml`](https://github.com/m324-ap23a-team3/infra/blob/main/.github/workflows/service.yml) aus infra auf. Bei jedem Pull Request und auf `main`: Lint, Build, Unit Tests mit Coverage, Integrations- und Systemtests mit Newman, Testreport in der Zusammenfassung des Laufs. Bei Merge auf `main` zusätzlich Release `vX.Y.Z` und Image `ghcr.io/m324-ap23a-team3/ms2:X.Y.Z`. Aufbau und Varianten: [team/docs/CI.md](https://github.com/m324-ap23a-team3/team/blob/main/docs/CI.md)
+- Rechte: Team `devops` (alle Mitglieder, Maintain). `main` ist geschützt: Pull Request mit 1 Approval und grünem Check `ci / test`
 
 ## Lokal
 
@@ -13,7 +13,9 @@ Voraussetzungen: .NET 10 SDK, Docker.
 ```bash
 docker compose up -d                  # lokale MariaDB auf Port 3307
 dotnet run --project src/Ms2.Api      # wendet Migrationen beim Start an (Development)
-dotnet test                           # braucht keine Datenbank
+dotnet test                           # Unit Tests, braucht keine Datenbank
+dotnet format --verify-no-changes     # Lint wie in der Pipeline, korrigieren mit: dotnet format
+./integrationstest.sh                 # Integrations-, System- und Postman-Tests mit Docker (siehe unten)
 ```
 
 Health-Check: `GET /health`
@@ -54,7 +56,7 @@ Voraussetzungen: .NET 10 SDK, Docker, Bash (unter Windows Git Bash), ms1 geklont
 ./integrationstest.sh
 ```
 
-Das Skript startet mit `docker-compose.integration.yml` MS1 (aus `../ms1` gebaut, weil das Image in `ghcr.io` privat ist) mit eigener MariaDB sowie eine MariaDB für MS2, führt die Tests aus und räumt danach wieder ab. Der erste Lauf dauert wegen Image-Download und Build rund 1–2 Minuten, die Tests selbst wenige Sekunden.
+Das Skript startet mit `docker-compose.integration.yml` MS1 (aus `../ms1` gebaut, fehlt es, wird es geklont) mit eigener MariaDB, eine MariaDB für MS2 und MS2 als Container. Es führt die Integrationstests aus, danach die Postman-Collection `tests/postman/ms2.postman_collection.json` mit Newman (Systemtest MS2 → MS1, ms2#9, team#46: Health, US3 mit gültigem und unbekanntem Mitarbeiter, unbekannter Status, leeres Objekt), und räumt danach wieder ab. Die Resultate landen in `TestResults/`. Die Pipeline führt das Skript bei jedem Pull Request aus. Der erste Lauf dauert wegen Image-Download und Build rund 1–2 Minuten, die Tests selbst wenige Sekunden.
 
 | Test | Erwartung |
 |---|---|

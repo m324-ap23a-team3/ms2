@@ -1,11 +1,14 @@
 name: CI
 
-# Tests bei jedem PR; bei Push auf main zusätzlich Release vX.Y.Z, Image auf ghcr.io und PR in infra.
-# Template: https://github.com/m324-ap23a-team3/infra/blob/main/.github/workflows/service.yml
+# Bei jedem PR: Lint, Build, Unit-, Integrations- und Systemtests (Pflicht-Check "ci / test").
+# Bei Push auf main zusätzlich Release vX.Y.Z, Image auf ghcr.io und PR in infra.
+# Von Hand starten: Actions -> CI -> Run workflow (z. B. für die Lehrperson).
+# Template und Aufbau: https://github.com/m324-ap23a-team3/team/blob/main/docs/CI.md
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   ci:
@@ -13,4 +16,6 @@ jobs:
     permissions:
       contents: write
       packages: write
+      checks: write
+      pull-requests: read
     secrets: inherit
