@@ -28,7 +28,48 @@ Health-Check: `GET /health`
 curl -X POST localhost:5217/api/tickets -H 'Content-Type: application/json'   -d '{"status":"Open","titel":"Drucker defekt","beschreibung":"2. Stock","mitarbeiterId":1}'
 ```
 
-Der Mitarbeiter wird über MS1 geprüft. Bis der HTTP-Client aus ms2#3 da ist, antwortet der Endpunkt ausserhalb der Tests mit `503`.
+## Anbindung an MS1
+
+Der Mitarbeiter eines Tickets wird über den US2-Endpunkt von MS1 geprüft (`GET /api/mitarbeiter`), nie über dessen Datenbank. Implementiert in `src/Ms2.Api/Clients/Ms1MitarbeiterClient.cs` (typisierter `HttpClient` hinter `IMitarbeiterClient`).
+
+| | |
+|---|---|
+| Basis-URL | Konfiguration `Ms1:BasisUrl`, lokal `http://localhost:5181` in `appsettings.Development.json` (Port von `dotnet run` in ms1), sonst Umgebungsvariable `Ms1__BasisUrl`, z. B. `http://ms1:8080` im Container-Netz |
+| Timeout | 5 Sekunden |
+| MS1 kennt die ID nicht | `400` mit Meldung bei `mitarbeiterId` |
+| MS1 nicht erreichbar, Timeout, Fehlerstatus oder unlesbare Antwort | `503` mit Meldung, das Ticket wird nicht gespeichert |
+| `Ms1:BasisUrl` fehlt | App startet trotzdem, `POST /api/tickets` antwortet mit `503` und nennt die fehlende Einstellung |
+
+Lokal zusammen starten: in ms1 `docker compose up -d` und `dotnet run --project src/Ms1.Api`, dann in ms2 wie oben.
+
+## Integrationstests MS2 → MS1
+
+Prüfen US3 gegen das echte MS1 statt gegen den Fake (ms2#14). Eigenes Projekt `tests/Ms2.Api.IntegrationTests`, getrennt von den Unit Tests und nicht in `Ms2.slnx`: `dotnet test` im Root braucht weiterhin weder DB noch MS1.
+
+Voraussetzungen: .NET 10 SDK, Docker, Bash (unter Windows Git Bash), ms1 geklont neben ms2 (`../ms1`, sonst `MS1_PFAD` setzen).
+
+```bash
+./integrationstest.sh
+```
+
+Das Skript startet mit `docker-compose.integration.yml` MS1 (aus `../ms1` gebaut, weil das Image in `ghcr.io` privat ist) mit eigener MariaDB sowie eine MariaDB für MS2, führt die Tests aus und räumt danach wieder ab. Der erste Lauf dauert wegen Image-Download und Build rund 1–2 Minuten, die Tests selbst wenige Sekunden.
+
+| Test | Erwartung |
+|---|---|
+| Ticket mit gültigem Mitarbeiter | Mitarbeiter über `POST /api/mitarbeiter` in MS1 anlegen, Ticket dafür erfassen: `201`, Ticket in der DB von MS2 gespeichert |
+| Ticket mit unbekanntem Mitarbeiter | ID, die MS1 nicht kennt: `400` mit Meldung bei `mitarbeiterId`, nichts gespeichert |
+| MS1 nicht erreichbar | MS2 zeigt auf einen Port ohne Dienst: `503` mit Meldung «… weil MS1 nicht erreichbar ist …», nichts gespeichert |
+
+MS2 läuft in den Tests im Speicher (`WebApplicationFactory`) mit dem echten `Ms1MitarbeiterClient` und der echten DB, ohne Fakes.
+
+| Variable | Standard | Zweck |
+|---|---|---|
+| `MS1_PFAD` | `../ms1` | Pfad zum ms1-Repo für den Build von MS1 |
+| `MS1_URL` | `http://localhost:18081` | Adresse von MS1 für die Tests (z. B. in der Pipeline, ms2#9) |
+| `MS2_DB` | `Server=localhost;Port=13307;…` | Connection-String der Test-DB von MS2 |
+| `INTEGRATION_BEHALTEN` | `0` | `1` lässt die Container nach dem Lauf stehen |
+
+Weitere Argumente gehen an `dotnet test`, z. B. `./integrationstest.sh --filter Name~Unbekannt`. Läuft die Umgebung nicht, schlagen die Tests nach 90 Sekunden mit einem Hinweis fehl, statt übersprungen zu werden.
 
 ## Architektur
 

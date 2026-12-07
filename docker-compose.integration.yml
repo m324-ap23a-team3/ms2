@@ -1,0 +1,49 @@
+# Umgebung fuer die Integrationstests MS2 -> MS1 (ms2#14), nur Test.
+# Start mit allem Drum und Dran: ./integrationstest.sh
+# MS1 wird aus dem ms1-Repo gebaut (Standard: ../ms1, anderer Pfad ueber MS1_PFAD), weil das Image in ghcr.io privat ist.
+# Eigene Ports und Projektname (ms2-integration), damit die Umgebung neben den Entwicklungs-DBs (3306, 3307)
+# und einem lokal laufenden MS1 (5181) laufen kann. Daten nur im Speicher (tmpfs): jeder Lauf startet leer.
+services:
+  ms1-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: ms1
+      MARIADB_USER: ms1
+      MARIADB_PASSWORD: ms1-integration
+      MARIADB_ROOT_PASSWORD: ms1-root-integration
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  ms1:
+    build:
+      context: ${MS1_PFAD:-../ms1}
+    environment:
+      ConnectionStrings__Ms1Db: Server=ms1-db;Port=3306;Database=ms1;User=ms1;Password=ms1-integration
+      Datenbank__MigrationBeimStart: "true"
+    ports:
+      - "${MS1_INTEGRATION_PORT:-18081}:8080"
+    depends_on:
+      ms1-db:
+        condition: service_healthy
+
+  ms2-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: ms2
+      MARIADB_USER: ms2
+      MARIADB_PASSWORD: ms2-integration
+      MARIADB_ROOT_PASSWORD: ms2-root-integration
+    ports:
+      - "${MS2_INTEGRATION_DB_PORT:-13307}:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
