@@ -1,0 +1,69 @@
+# Gemeinsames lokales Setup MS1 + MS2 (ms2#7), nur Entwicklung.
+# Start: docker compose -f docker-compose.lokal.yml up -d --build --wait
+# Stopp: docker compose -f docker-compose.lokal.yml down   ·   Daten loeschen: ... down -v
+# MS1 wird aus dem ms1-Repo gebaut (Standard: ../ms1, anderer Pfad ueber MS1_PFAD), weil das Image in ghcr.io privat ist.
+# Eigener Projektname (ms2-lokal) und keine DB-Ports nach aussen, damit die Entwicklungs-DBs (3306, 3307)
+# daneben laufen koennen. MS1 und MS2 auf den Ports von "dotnet run" (5181, 5217): nicht gleichzeitig mit
+# einem lokal per dotnet run gestarteten MS1/MS2 betreiben oder MS1_PORT/MS2_PORT setzen.
+# Passwoerter gelten nur fuer diese lokale Umgebung.
+name: ms2-lokal
+
+x-db: &db
+  image: mariadb:11.4
+  healthcheck:
+    test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+    interval: 3s
+    timeout: 5s
+    retries: 20
+
+services:
+  ms1-db:
+    <<: *db
+    environment:
+      MARIADB_DATABASE: ms1
+      MARIADB_USER: ms1
+      MARIADB_PASSWORD: ms1-lokal
+      MARIADB_ROOT_PASSWORD: ms1-root-lokal
+    volumes:
+      - ms1-db-daten:/var/lib/mysql
+
+  ms1:
+    build:
+      context: ${MS1_PFAD:-../ms1}
+    environment:
+      ConnectionStrings__Ms1Db: Server=ms1-db;Port=3306;Database=ms1;User=ms1;Password=ms1-lokal
+      Datenbank__MigrationBeimStart: "true"
+    ports:
+      - "${MS1_PORT:-5181}:8080"
+    depends_on:
+      ms1-db:
+        condition: service_healthy
+
+  ms2-db:
+    <<: *db
+    environment:
+      MARIADB_DATABASE: ms2
+      MARIADB_USER: ms2
+      MARIADB_PASSWORD: ms2-lokal
+      MARIADB_ROOT_PASSWORD: ms2-root-lokal
+    volumes:
+      - ms2-db-daten:/var/lib/mysql
+
+  ms2:
+    build:
+      context: .
+    environment:
+      ConnectionStrings__Ms2Db: Server=ms2-db;Port=3306;Database=ms2;User=ms2;Password=ms2-lokal
+      Datenbank__MigrationBeimStart: "true"
+      Ms1__BasisUrl: http://ms1:8080
+    ports:
+      - "${MS2_PORT:-5217}:8080"
+    depends_on:
+      ms2-db:
+        condition: service_healthy
+      ms1:
+        condition: service_started
+
+volumes:
+  ms1-db-daten:
+  ms2-db-daten:

@@ -3,8 +3,8 @@
 Teil von **M324 Projekt 4: Ticketsystem**. Team-Repo: [m324-ap23a-team3/team](https://github.com/m324-ap23a-team3/team)
 
 - Stack: C# / ASP.NET Core Web API (.NET 10), EF Core mit MariaDB (Pomelo), Tests mit xUnit
-- Pipeline: `.github/workflows/ci.yml` – Tests bei jedem Push und Pull Request, Image nach `ghcr.io/m324-ap23a-team3/ms2` bei Push auf `main`
-- Rechte: Team `devops` (alle Mitglieder, Maintain). `main` ist geschützt: Pull Request mit 1 Approval und grünem Check `test`
+- Pipeline: `.github/workflows/ci.yml` ruft das Template [`service.yml`](https://github.com/m324-ap23a-team3/infra/blob/main/.github/workflows/service.yml) aus infra auf. Bei jedem Pull Request und auf `main`: Lint, Build, Unit Tests mit Coverage, Integrations- und Systemtests mit Newman, Testreport in der Zusammenfassung des Laufs. Bei Merge auf `main` zusätzlich Release `vX.Y.Z` und Image `ghcr.io/m324-ap23a-team3/ms2:X.Y.Z`. Aufbau und Varianten: [team/docs/CI.md](https://github.com/m324-ap23a-team3/team/blob/main/docs/CI.md)
+- Rechte: Team `devops` (alle Mitglieder, Maintain). `main` ist geschützt: Pull Request mit 1 Approval und grünem Check `ci / test`
 
 ## Lokal
 
@@ -13,7 +13,9 @@ Voraussetzungen: .NET 10 SDK, Docker.
 ```bash
 docker compose up -d                  # lokale MariaDB auf Port 3307
 dotnet run --project src/Ms2.Api      # wendet Migrationen beim Start an (Development)
-dotnet test                           # braucht keine Datenbank
+dotnet test                           # Unit Tests, braucht keine Datenbank
+dotnet format --verify-no-changes     # Lint wie in der Pipeline, korrigieren mit: dotnet format
+./integrationstest.sh                 # Integrations-, System- und Postman-Tests mit Docker (siehe unten)
 ```
 
 Health-Check: `GET /health`
@@ -40,7 +42,32 @@ Der Mitarbeiter eines Tickets wird über den US2-Endpunkt von MS1 geprüft (`GET
 | MS1 nicht erreichbar, Timeout, Fehlerstatus oder unlesbare Antwort | `503` mit Meldung, das Ticket wird nicht gespeichert |
 | `Ms1:BasisUrl` fehlt | App startet trotzdem, `POST /api/tickets` antwortet mit `503` und nennt die fehlende Einstellung |
 
-Lokal zusammen starten: in ms1 `docker compose up -d` und `dotnet run --project src/Ms1.Api`, dann in ms2 wie oben.
+## Lokal zusammen mit MS1
+
+Ein Befehl startet MS1, MS2 und beide Datenbanken in Docker (ms2#7). Voraussetzungen: Docker, ms1 geklont neben ms2 (`../ms1`, sonst `MS1_PFAD` setzen). MS1 wird aus dem ms1-Repo gebaut, weil das Image in `ghcr.io` privat ist.
+
+```bash
+docker compose -f docker-compose.lokal.yml up -d --build --wait   # erster Lauf ca. 1–2 Minuten
+docker compose -f docker-compose.lokal.yml down                   # stoppen, Daten bleiben
+docker compose -f docker-compose.lokal.yml down -v                # stoppen und Daten löschen
+```
+
+| Dienst | Adresse |
+|---|---|
+| MS1 | `http://localhost:5181` (`MS1_PORT`) |
+| MS2 | `http://localhost:5217` (`MS2_PORT`) |
+
+Die Datenbanken sind nur im Container-Netz erreichbar, die Entwicklungs-DBs (3306, 3307) können daneben laufen. MS1 und MS2 belegen die Ports von `dotnet run`: nicht gleichzeitig mit einem per `dotnet run` gestarteten MS1/MS2 betreiben oder die Ports umstellen.
+
+US3 Ende-zu-Ende ausprobieren:
+
+```bash
+curl -X POST localhost:5181/api/mitarbeiter -H 'Content-Type: application/json'   -d '{"vorname":"Max","nachname":"Muster","beitrittsdatum":"15.05.2021","skilllevel":4}'
+curl -X POST localhost:5217/api/tickets -H 'Content-Type: application/json'   -d '{"status":"Open","titel":"Drucker defekt","mitarbeiterId":1}'   # 201
+curl -X POST localhost:5217/api/tickets -H 'Content-Type: application/json'   -d '{"status":"Open","titel":"Drucker defekt","mitarbeiterId":999}' # 400, MS1 kennt die ID nicht
+```
+
+Ohne Docker für die APIs: in ms1 `docker compose up -d` und `dotnet run --project src/Ms1.Api`, dann in ms2 wie unter «Lokal».
 
 ## Integrationstests MS2 → MS1
 
@@ -52,7 +79,7 @@ Voraussetzungen: .NET 10 SDK, Docker, Bash (unter Windows Git Bash), ms1 geklont
 ./integrationstest.sh
 ```
 
-Das Skript startet mit `docker-compose.integration.yml` MS1 (aus `../ms1` gebaut, weil das Image in `ghcr.io` privat ist) mit eigener MariaDB sowie eine MariaDB für MS2, führt die Tests aus und räumt danach wieder ab. Der erste Lauf dauert wegen Image-Download und Build rund 1–2 Minuten, die Tests selbst wenige Sekunden.
+Das Skript startet mit `docker-compose.integration.yml` MS1 (aus `../ms1` gebaut, fehlt es, wird es geklont) mit eigener MariaDB, eine MariaDB für MS2 und MS2 als Container. Es führt die Integrationstests aus, danach die Postman-Collection `tests/postman/ms2.postman_collection.json` mit Newman (Systemtest MS2 → MS1, ms2#9, team#46: Health, US3 mit gültigem und unbekanntem Mitarbeiter, unbekannter Status, leeres Objekt), und räumt danach wieder ab. Die Resultate landen in `TestResults/`. Die Pipeline führt das Skript bei jedem Pull Request aus. Der erste Lauf dauert wegen Image-Download und Build rund 1–2 Minuten, die Tests selbst wenige Sekunden.
 
 | Test | Erwartung |
 |---|---|
