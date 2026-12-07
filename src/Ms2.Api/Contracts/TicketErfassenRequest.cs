@@ -9,8 +9,15 @@ namespace Ms2.Api.Contracts;
 /// <param name="Titel">Pflicht, höchstens 200 Zeichen.</param>
 /// <param name="Beschreibung">Beschreibungstext, optional.</param>
 /// <param name="MitarbeiterId">Pflicht: ID eines Mitarbeiters aus MS1.</param>
+/// <param name="ReviewDatum">
+/// Optional: Zeitpunkt in UTC, an dem das Ticket auf Review gesetzt wurde, als ISO 8601 (z. B. «2026-11-23T10:15:00Z»).
+/// Nur erlaubt bei Status <c>Review</c> oder <c>Done</c>. Als Text, damit ein ungültiger Wert eine Meldung beim Feld ergibt.
+/// </param>
+/// <param name="DoneDatum">Optional: Zeitpunkt in UTC, an dem das Ticket auf Done gesetzt wurde. Nur erlaubt bei Status <c>Done</c>.</param>
 public record TicketErfassenRequest(
     string? Status,
     string? Titel,
     string? Beschreibung,
-    int? MitarbeiterId);
+    int? MitarbeiterId,
+    string? ReviewDatum = null,
+    string? DoneDatum = null);

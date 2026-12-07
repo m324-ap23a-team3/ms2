@@ -167,4 +167,119 @@ public class TicketErfassenApiTests : IClassFixture<Ms2ApiFactory>
         Assert.Contains("Datenbankfehler", problem!.Detail);
         Assert.DoesNotContain("MySQL", problem.Detail);
     }
+
+    /// <summary>
+    /// Happy Path (AK4, 5, 7): Ein Ticket im Status Done darf Review- und Done-Datum haben.
+    /// Beide werden gespeichert und in UTC (mit <c>Z</c>) zurückgegeben.
+    /// </summary>
+    [Fact]
+    public async Task Post_Done_mit_beiden_Daten_liefert_201_mit_UTC()
+    {
+        var response = await _client.PostAsJsonAsync(Route, new
+        {
+            status = "Done",
+            titel = "Test",
+            mitarbeiterId = VorhandenerMitarbeiter,
+            reviewDatum = "2026-11-23T09:00:00Z",
+            doneDatum = "2026-11-23T10:15:00Z",
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.Contains("\"reviewDatum\":\"2026-11-23T09:00:00Z\"", json);
+        Assert.Contains("\"doneDatum\":\"2026-11-23T10:15:00Z\"", json);
+        var gespeichert = Assert.Single(_factory.Repository.Gespeichert);
+        Assert.Equal(new DateTime(2026, 11, 23, 10, 15, 0, DateTimeKind.Utc), gespeichert.DoneDatum);
+        Assert.Equal(DateTimeKind.Utc, gespeichert.DoneDatum!.Value.Kind);
+    }
+
+    /// <summary>
+    /// Happy Path (AK4): Ein Zeitpunkt mit Offset (hier Schweizer Winterzeit, +01:00) wird nach UTC umgerechnet.
+    /// Im Status Review ist das Review-Datum erlaubt.
+    /// </summary>
+    [Fact]
+    public async Task Post_Review_mit_Offset_wird_nach_UTC_umgerechnet()
+    {
+        var response = await _client.PostAsJsonAsync(Route, new
+        {
+            status = "Review",
+            titel = "Test",
+            mitarbeiterId = VorhandenerMitarbeiter,
+            reviewDatum = "2026-11-23T10:00:00+01:00",
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var ticket = await response.Content.ReadFromJsonAsync<TicketResponse>();
+        Assert.Equal(new DateTime(2026, 11, 23, 9, 0, 0, DateTimeKind.Utc), ticket!.ReviewDatum);
+        Assert.Null(ticket.DoneDatum);
+    }
+
+    /// <summary>
+    /// Sad Path (AK7, 9): Ein Datum, dessen Statuswechsel noch nicht erfolgt ist, ergibt <c>400</c> mit einer
+    /// Meldung beim betroffenen Feld. Das Review-Datum braucht Status Review oder Done, das Done-Datum Status Done.
+    /// </summary>
+    [Theory]
+    [InlineData("Open", "reviewDatum", "Review oder Done")]
+    [InlineData("InProgress", "reviewDatum", "Review oder Done")]
+    [InlineData("Open", "doneDatum", "Status Done")]
+    [InlineData("Review", "doneDatum", "Status Done")]
+    public async Task Post_mit_Datum_vor_dem_Statuswechsel_liefert_400(string status, string feld, string erwartet)
+    {
+        var request = new Dictionary<string, object>
+        {
+            ["status"] = status,
+            ["titel"] = "Test",
+            ["mitarbeiterId"] = VorhandenerMitarbeiter,
+            [feld] = "2026-11-23T10:15:00Z",
+        };
+
+        var response = await _client.PostAsJsonAsync(Route, request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        var meldung = Assert.Single(Assert.Single(problem!.Errors).Value);
+        Assert.Equal(feld, problem.Errors.Keys.Single());
+        Assert.Contains(erwartet, meldung);
+        Assert.Contains($"Der Status ist {status}", meldung);
+        Assert.Empty(_factory.Repository.Gespeichert);
+    }
+
+    /// <summary>
+    /// Sad Path (AK4, 5, 9): Ein Datum ohne Zeitzone ist nicht eindeutig UTC, ein Datum in anderem Format ist
+    /// kein gültiger Zeitpunkt. Beides ergibt <c>400</c> mit einem Beispiel für das richtige Format.
+    /// </summary>
+    [Theory]
+    [InlineData("2026-11-23T10:15:00", "hat keine Zeitzone")]
+    [InlineData("23.11.2026 10:15", "kein gültiger Zeitpunkt")]
+    [InlineData("2026-02-30T10:15:00Z", "kein gültiger Zeitpunkt")]
+    public async Task Post_mit_ungueltigem_Datum_liefert_400_mit_Beispiel(string doneDatum, string erwartet)
+    {
+        var response = await _client.PostAsJsonAsync(Route, new
+        {
+            status = "Done",
+            titel = "Test",
+            mitarbeiterId = VorhandenerMitarbeiter,
+            doneDatum,
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        var meldung = Assert.Single(problem!.Errors["doneDatum"]);
+        Assert.Contains(erwartet, meldung);
+        Assert.Contains("2026-11-23T10:15:00Z", meldung);
+    }
+
+    /// <summary>
+    /// Sad Path (AK9): Mehrere Fehler auf einmal ergeben eine Meldung pro Feld, hier fehlender Mitarbeiter
+    /// und ein Done-Datum bei Status Open.
+    /// </summary>
+    [Fact]
+    public async Task Post_mit_fehlendem_Mitarbeiter_und_falschem_Datum_liefert_beide_Meldungen()
+    {
+        var response = await _client.PostAsJsonAsync(Route, new { status = "Open", titel = "Test", doneDatum = "2026-11-23T10:15:00Z" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.Equal(["doneDatum", "mitarbeiterId"], problem!.Errors.Keys.Order());
+    }
 }

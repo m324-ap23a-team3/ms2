@@ -20,6 +20,8 @@ public class ApiExceptionHandler(IProblemDetailsService problemDetailsService, I
         ["titel"] = "Titel muss ein Text sein.",
         ["beschreibung"] = "Beschreibung muss ein Text sein.",
         ["mitarbeiterid"] = "mitarbeiterId muss eine ganze Zahl sein.",
+        ["reviewdatum"] = "reviewDatum muss ein Text im Format ISO 8601 sein, z. B. «2026-11-23T10:15:00Z».",
+        ["donedatum"] = "doneDatum muss ein Text im Format ISO 8601 sein, z. B. «2026-11-23T10:15:00Z».",
     };
 
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
