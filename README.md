@@ -18,7 +18,7 @@ dotnet format --verify-no-changes     # Lint wie in der Pipeline, korrigieren mi
 ./integrationstest.sh                 # Integrations-, System- und Postman-Tests mit Docker (siehe unten)
 ```
 
-Health-Check: `GET /health`
+Health-Check: `GET /health` prüft auch die Datenbank (`200` mit `"datenbank": "ok"`, sonst `503` mit `"datenbank": "nicht erreichbar"`, Prüfung auf 3 Sekunden begrenzt). `GET /health/live` prüft nur, ob der Prozess läuft.
 
 ## API
 

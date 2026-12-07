@@ -36,8 +36,8 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-// Health-Endpunkt fuer Smoke Tests und Monitoring (Ops)
-app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "ms2" }));
+// Health-Endpunkte für Smoke Tests, Probes und Monitoring: /health prüft auch die DB, /health/live nicht
+app.MapHealthEndpoints();
 
 app.MapTicketEndpoints();
 
