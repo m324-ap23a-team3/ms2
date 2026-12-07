@@ -42,7 +42,32 @@ Der Mitarbeiter eines Tickets wird über den US2-Endpunkt von MS1 geprüft (`GET
 | MS1 nicht erreichbar, Timeout, Fehlerstatus oder unlesbare Antwort | `503` mit Meldung, das Ticket wird nicht gespeichert |
 | `Ms1:BasisUrl` fehlt | App startet trotzdem, `POST /api/tickets` antwortet mit `503` und nennt die fehlende Einstellung |
 
-Lokal zusammen starten: in ms1 `docker compose up -d` und `dotnet run --project src/Ms1.Api`, dann in ms2 wie oben.
+## Lokal zusammen mit MS1
+
+Ein Befehl startet MS1, MS2 und beide Datenbanken in Docker (ms2#7). Voraussetzungen: Docker, ms1 geklont neben ms2 (`../ms1`, sonst `MS1_PFAD` setzen). MS1 wird aus dem ms1-Repo gebaut, weil das Image in `ghcr.io` privat ist.
+
+```bash
+docker compose -f docker-compose.lokal.yml up -d --build --wait   # erster Lauf ca. 1–2 Minuten
+docker compose -f docker-compose.lokal.yml down                   # stoppen, Daten bleiben
+docker compose -f docker-compose.lokal.yml down -v                # stoppen und Daten löschen
+```
+
+| Dienst | Adresse |
+|---|---|
+| MS1 | `http://localhost:5181` (`MS1_PORT`) |
+| MS2 | `http://localhost:5217` (`MS2_PORT`) |
+
+Die Datenbanken sind nur im Container-Netz erreichbar, die Entwicklungs-DBs (3306, 3307) können daneben laufen. MS1 und MS2 belegen die Ports von `dotnet run`: nicht gleichzeitig mit einem per `dotnet run` gestarteten MS1/MS2 betreiben oder die Ports umstellen.
+
+US3 Ende-zu-Ende ausprobieren:
+
+```bash
+curl -X POST localhost:5181/api/mitarbeiter -H 'Content-Type: application/json'   -d '{"vorname":"Max","nachname":"Muster","beitrittsdatum":"15.05.2021","skilllevel":4}'
+curl -X POST localhost:5217/api/tickets -H 'Content-Type: application/json'   -d '{"status":"Open","titel":"Drucker defekt","mitarbeiterId":1}'   # 201
+curl -X POST localhost:5217/api/tickets -H 'Content-Type: application/json'   -d '{"status":"Open","titel":"Drucker defekt","mitarbeiterId":999}' # 400, MS1 kennt die ID nicht
+```
+
+Ohne Docker für die APIs: in ms1 `docker compose up -d` und `dotnet run --project src/Ms1.Api`, dann in ms2 wie unter «Lokal».
 
 ## Integrationstests MS2 → MS1
 
