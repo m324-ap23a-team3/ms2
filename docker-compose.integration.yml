@@ -1,6 +1,6 @@
 # Umgebung fuer die Integrationstests MS2 -> MS1 (ms2#14), nur Test.
 # Start mit allem Drum und Dran: ./integrationstest.sh
-# MS1 wird aus dem ms1-Repo gebaut (Standard: ../ms1, anderer Pfad ueber MS1_PFAD), weil das Image in ghcr.io privat ist.
+# MS1 wird aus dem ms1-Repo gebaut (Standard: ../ms1, anderer Pfad ueber MS1_PFAD). Fehlt es, klont integrationstest.sh es.
 # Eigene Ports und Projektname (ms2-integration), damit die Umgebung neben den Entwicklungs-DBs (3306, 3307)
 # und einem lokal laufenden MS1 (5181) laufen kann. Daten nur im Speicher (tmpfs): jeder Lauf startet leer.
 services:
@@ -47,3 +47,18 @@ services:
       interval: 3s
       timeout: 5s
       retries: 20
+
+  # MS2 als Container fuer die Postman-Tests (Newman, team#46) und den Systemtest MS2 -> MS1 (ms2#9)
+  ms2:
+    build: .
+    environment:
+      ConnectionStrings__Ms2Db: Server=ms2-db;Port=3306;Database=ms2;User=ms2;Password=ms2-integration
+      Datenbank__MigrationBeimStart: "true"
+      Ms1__BasisUrl: http://ms1:8080
+    ports:
+      - "${MS2_INTEGRATION_PORT:-18082}:8080"
+    depends_on:
+      ms2-db:
+        condition: service_healthy
+      ms1:
+        condition: service_started

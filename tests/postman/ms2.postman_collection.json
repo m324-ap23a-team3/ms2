@@ -1,0 +1,151 @@
+{
+  "info": {
+    "name": "MS2 Tickets (US3) mit echtem MS1",
+    "description": "API-Tests von aussen für MS2 (team#46) und Systemtest MS2 -> MS1 (ms2#9): MS1, MS2 und beide DBs laufen als Container. Läuft in der Pipeline mit Newman über ./integrationstest.sh. Basis-URLs aus dem Environment (ms1Url, ms2Url).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health MS2",
+      "request": { "method": "GET", "url": "{{ms2Url}}/health" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 und Status ok', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().status).to.eql('ok');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vorbereitung: Mitarbeiter in MS1 erfassen",
+      "request": {
+        "method": "POST",
+        "url": "{{ms1Url}}/api/mitarbeiter",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"vorname\":\"Max\",\"nachname\":\"Systemtest\",\"beitrittsdatum\":\"01.02.2020\",\"skilllevel\":2}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('MS1 hat den Mitarbeiter angelegt (201)', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('mitarbeiterId', pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US3 Ticket mit gültigem Mitarbeiter (Happy Path)",
+      "request": {
+        "method": "POST",
+        "url": "{{ms2Url}}/api/tickets",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"Open\",\"titel\":\"Drucker defekt\",\"beschreibung\":\"Systemtest MS2 -> MS1\",\"mitarbeiterId\":{{mitarbeiterId}}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "const t = pm.response.json();",
+              "pm.test('Body enthält das Ticket mit ID und Mitarbeiter aus MS1', () => {",
+              "  pm.expect(t.id).to.be.above(0);",
+              "  pm.expect(t.mitarbeiterId).to.eql(Number(pm.collectionVariables.get('mitarbeiterId')));",
+              "  pm.expect(t.status).to.eql('Open');",
+              "  pm.expect(t.titel).to.eql('Drucker defekt');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US3 unbekannter Mitarbeiter (Sad Path)",
+      "request": {
+        "method": "POST",
+        "url": "{{ms2Url}}/api/tickets",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"Open\",\"titel\":\"Drucker defekt\",\"mitarbeiterId\":999999}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+              "pm.test('Meldung beim Feld mitarbeiterId (MS1 kennt die ID nicht)', () => {",
+              "  pm.expect(pm.response.json().errors.mitarbeiterId[0]).to.include('999999');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US3 unbekannter Status (Sad Path)",
+      "request": {
+        "method": "POST",
+        "url": "{{ms2Url}}/api/tickets",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"Erledigt\",\"titel\":\"Drucker defekt\",\"mitarbeiterId\":{{mitarbeiterId}}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+              "pm.test('Meldung beim Feld status mit den erlaubten Werten', () => {",
+              "  pm.expect(pm.response.json().errors.status[0]).to.include('Open, InProgress, Review, Done');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US3 leeres Objekt (Sad Path)",
+      "request": {
+        "method": "POST",
+        "url": "{{ms2Url}}/api/tickets",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{}" }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+              "pm.test('Meldung für jedes Pflichtfeld', () => {",
+              "  pm.expect(pm.response.json().errors).to.include.all.keys('status', 'titel', 'mitarbeiterId');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [{ "key": "mitarbeiterId", "value": "" }]
+}
